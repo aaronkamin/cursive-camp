@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Newsreader", "Georgia", "Times New Roman", serif;
+  --font-sans: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-paper: #F7F4EC;
+  --color-paper-warm: #EFEADE;
+  --color-paper-sheet: #FFFDF8;
+  --color-ink: #1A2B49;
+  --color-ink-soft: #3B4C69;
+  --color-muted: #647082;
+  --color-rule-blue: #C4D4E5;
+  --color-rule-rose: #D29696;
+  --color-hairline: #E2DAC8;
+  --color-forest: #2D5B4E;
+  --color-brass: #966E29;
+  --color-crimson: #9C3A3A;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  h1, h2, h3, h4, .font-academic {
+    font-family: var(--font-serif);
+  }
+}
+
+/* Tactile workbook sheet surface */
+.workbook-sheet {
+  background-color: #FFFDF8;
+  border: 1px solid #DFD7C5;
+  box-shadow: 0 2px 14px rgba(26, 43, 73, 0.04);
+}
+
+/* Prevent accidental scroll while writing on touch/stylus canvas */
+.touch-writing-surface {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Dedicated print layout for Printable Practice Sheets */
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+}
