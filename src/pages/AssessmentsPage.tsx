@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Check, ClipboardCheck, RotateCcw } from 'lucide-react';
 import { StrokeEvaluation, StudentProfile, TestAttempt } from '../types';
 import { getAssessmentByTrack } from '../data/assessments';
@@ -37,6 +37,20 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   const [currentVocabEval, setCurrentVocabEval] = useState<StrokeEvaluation | null>(null);
 
   const [completedAttempt, setCompletedAttempt] = useState<TestAttempt | null>(null);
+
+  // Reset active exam cleanly if the student switches learning level mid-test
+  useEffect(() => {
+    setStage('overview');
+    setWritingIdx(0);
+    setWritingScores({});
+    setCurrentWritingEval(null);
+    setReadingAnswers({});
+    setVocabIdx(0);
+    setVocabTextInput('');
+    setVocabResults({});
+    setCurrentVocabEval(null);
+    setCompletedAttempt(null);
+  }, [profile.track]);
 
   const startExam = () => {
     setStage('writing');
@@ -293,13 +307,22 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       {/* PART 2: CURSIVE READING */}
       {stage === 'reading' && (
         <section className="workbook-sheet rounded-xl p-6 sm:p-8">
-          <div className="mb-6 border-b border-[#EAE3D3] pb-4">
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
-              Part 2 of 3 · Reading Cursive
+          <div className="mb-6 flex items-baseline justify-between gap-2 border-b border-[#EAE3D3] pb-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
+                Part 2 of 3 · Reading Cursive
+              </div>
+              <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
+                What does each word say?
+              </h1>
             </div>
-            <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
-              What does each word say?
-            </h1>
+            <button
+              type="button"
+              onClick={() => setStage('overview')}
+              className="text-xs font-medium text-[#647082] hover:text-[#1A2B49]"
+            >
+              Exit
+            </button>
           </div>
 
           <div className="space-y-6">
@@ -313,6 +336,10 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                 </div>
                 <input
                   type="text"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
                   value={readingAnswers[item.id] ?? ''}
                   onChange={(e) =>
                     setReadingAnswers((prev) => ({ ...prev, [item.id]: e.target.value }))
@@ -340,13 +367,22 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       {/* PART 3: VOCABULARY IN CURSIVE */}
       {stage === 'vocabulary' && currentVocabTask && (
         <section className="workbook-sheet rounded-xl p-6 sm:p-8">
-          <div className="mb-5 border-b border-[#EAE3D3] pb-4">
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
-              Part 3 of 3 · Vocabulary ({vocabIdx + 1} of {exam.vocabTasks.length})
+          <div className="mb-5 flex items-baseline justify-between gap-2 border-b border-[#EAE3D3] pb-4">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
+                Part 3 of 3 · Vocabulary ({vocabIdx + 1} of {exam.vocabTasks.length})
+              </div>
+              <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
+                Name the word and write it in cursive
+              </h1>
             </div>
-            <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
-              Name the word and write it in cursive
-            </h1>
+            <button
+              type="button"
+              onClick={() => setStage('overview')}
+              className="text-xs font-medium text-[#647082] hover:text-[#1A2B49]"
+            >
+              Exit
+            </button>
           </div>
 
           <div className="mb-6 space-y-3 border-l-2 border-[#2D5B4E] pl-4">
@@ -357,6 +393,10 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
               </label>
               <input
                 type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
                 value={vocabTextInput}
                 onChange={(e) => setVocabTextInput(e.target.value)}
                 placeholder="Type the word..."
@@ -377,6 +417,20 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
             }
             submitLabel="Score Writing"
           />
+
+          {currentVocabEval && (
+            <div className="mt-4 rounded-lg border border-[#EAE3D3] bg-[#F7F4EC] px-4 py-3 text-sm text-[#1A2B49]">
+              Word check:{' '}
+              <strong className="font-academic">{currentVocabTask.word}</strong> —{' '}
+              {vocabTextInput.trim().toLowerCase() === currentVocabTask.word.toLowerCase() ? (
+                <span className="font-medium text-[#2D5B4E]">Recalled accurately.</span>
+              ) : (
+                <span className="font-medium text-[#966E29]">
+                  The matching word for this clue was “{currentVocabTask.word}”.
+                </span>
+              )}
+            </div>
+          )}
         </section>
       )}
 

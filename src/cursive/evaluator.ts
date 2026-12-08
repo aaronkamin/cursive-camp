@@ -140,17 +140,24 @@ export function evaluateCursiveAttempt(
   );
   const targetCloud = targetSampledPerStroke.flat();
 
-  // In Freehand mode, allow horizontal alignment normalization so a student writing neatly
-  // slightly to the left or right on the line isn't penalized for horizontal starting position.
+  // In Freehand / Exam mode, allow horizontal alignment and gentle width normalization
+  // (clamped to +/- ~30%) so a student writing neatly slightly wider or narrower on a blank
+  // ruled line isn't penalized, while keeping vertical y strictly tied to the ruled lines.
   let alignedUserStrokes = nonEmptyUser;
   if (options?.allowHorizontalOffset) {
     const uBounds = getBounds(nonEmptyUser.flat());
     const tBounds = getBounds(targetCloud);
     const uCenterX = (uBounds.minX + uBounds.maxX) / 2;
     const tCenterX = (tBounds.minX + tBounds.maxX) / 2;
-    const dx = tCenterX - uCenterX;
+    const uWidth = Math.max(12, uBounds.maxX - uBounds.minX);
+    const tWidth = Math.max(12, tBounds.maxX - tBounds.minX);
+    const rawScaleX = tWidth / uWidth;
+    const clampedScaleX = Math.max(0.72, Math.min(1.38, rawScaleX));
     alignedUserStrokes = nonEmptyUser.map((stroke) =>
-      stroke.map((p) => ({ x: p.x + dx, y: p.y })),
+      stroke.map((p) => ({
+        x: tCenterX + (p.x - uCenterX) * clampedScaleX,
+        y: p.y,
+      })),
     );
   }
 

@@ -56,16 +56,18 @@ describe('Cursive Vector Engine & Evaluator', () => {
     expect(result.passed).toBe(false);
   });
 
-  it('supports horizontal offset normalization in freehand mode', () => {
-    const target = buildCursiveWord('e');
-    const shifted = target.strokes.map((s) => s.points.map((p) => ({ x: p.x + 85, y: p.y })));
-    const strictRes = evaluateCursiveAttempt(shifted, target, 'intermediate', {
+  it('supports horizontal offset and gentle width scaling in freehand mode', () => {
+    const target = buildCursiveWord('cat');
+    const widerAndShifted = target.strokes.map((s) =>
+      s.points.map((p) => ({ x: p.x * 1.25 + 60, y: p.y })),
+    );
+    const strictRes = evaluateCursiveAttempt(widerAndShifted, target, 'intermediate', {
       allowHorizontalOffset: false,
     });
-    const freehandRes = evaluateCursiveAttempt(shifted, target, 'intermediate', {
+    const freehandRes = evaluateCursiveAttempt(widerAndShifted, target, 'intermediate', {
       allowHorizontalOffset: true,
     });
-    expect(strictRes.overallScore).toBeLessThan(55);
+    expect(strictRes.overallScore).toBeLessThan(60);
     expect(freehandRes.overallScore).toBeGreaterThanOrEqual(92);
   });
 });

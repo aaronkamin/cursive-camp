@@ -9,7 +9,7 @@ import {
 } from '../types';
 
 const STORAGE_KEY = 'cursive-camp-state-v1';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export function recommendedTrackForGrade(gradeBand: GradeBand): TrackLevel {
   switch (gradeBand) {
@@ -95,15 +95,19 @@ export function loadStorageState(): AppStorageState {
       saveStorageState(initial);
       return initial;
     }
-    // Rename legacy starter profile "Clara" -> "River" seamlessly
+    // One-time v1 -> v2 migration for legacy starter profile "Clara" -> "River".
+    // Never renames profiles created on v2+, so new students named Clara keep their name.
     let migrated = false;
-    parsed.profiles = parsed.profiles.map((p) => {
-      if (p.name === 'Clara') {
-        migrated = true;
-        return { ...p, name: 'River' };
-      }
-      return p;
-    });
+    if ((parsed.version ?? 1) < 2) {
+      parsed.profiles = parsed.profiles.map((p) => {
+        if (p.name === 'Clara') {
+          return { ...p, name: 'River' };
+        }
+        return p;
+      });
+      parsed.version = SCHEMA_VERSION;
+      migrated = true;
+    }
     const activeExists = parsed.profiles.some((p) => p.id === parsed.activeProfileId);
     if (!activeExists) {
       parsed.activeProfileId = parsed.profiles[0].id;

@@ -17,11 +17,18 @@ export const WorksheetsPage: React.FC<WorksheetsPageProps> = ({ profile }) => {
   const [selectedTarget, setSelectedTarget] = useState('a');
   const [customPhrase, setCustomPhrase] = useState('');
   const [vocabTrack, setVocabTrack] = useState<TrackLevel>(profile.track);
+  const [vocabPage, setVocabPage] = useState(0);
   const [lineSpacing, setLineSpacing] = useState<TrackLevel>(profile.track);
   const [showSlant, setShowSlant] = useState(true);
 
   const drillTarget = customPhrase.trim() || selectedTarget;
-  const vocabWords = useMemo(() => getVocabByTrack(vocabTrack).slice(0, 4), [vocabTrack]);
+  const allTrackVocab = useMemo(() => getVocabByTrack(vocabTrack), [vocabTrack]);
+  const totalVocabPages = Math.max(1, Math.ceil(allTrackVocab.length / 4));
+  const safeVocabPage = Math.min(vocabPage, totalVocabPages - 1);
+  const vocabWords = useMemo(
+    () => allTrackVocab.slice(safeVocabPage * 4, safeVocabPage * 4 + 4),
+    [allTrackVocab, safeVocabPage],
+  );
 
   const rowHeight = lineSpacing === 'beginner' ? 98 : lineSpacing === 'intermediate' ? 80 : 66;
   const blankRowCount = lineSpacing === 'beginner' ? 7 : lineSpacing === 'intermediate' ? 9 : 11;
@@ -141,25 +148,49 @@ export const WorksheetsPage: React.FC<WorksheetsPageProps> = ({ profile }) => {
           )}
 
           {sheetKind === 'vocab-copywork' && (
-            <div>
-              <label className="block text-xs font-medium text-[#647082]">Word list level</label>
-              <div className="mt-1 flex gap-1.5">
-                {(['beginner', 'intermediate', 'advanced'] as TrackLevel[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setVocabTrack(t)}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                      vocabTrack === t
-                        ? 'border-[#1A2B49] bg-[#1A2B49] text-white'
-                        : 'border-[#D8CEB8] bg-[#FFFDF8] text-[#3B4C69]'
-                    }`}
-                  >
-                    {trackLabel(t)}
-                  </button>
-                ))}
+            <>
+              <div>
+                <label className="block text-xs font-medium text-[#647082]">Word list level</label>
+                <div className="mt-1 flex gap-1.5">
+                  {(['beginner', 'intermediate', 'advanced'] as TrackLevel[]).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setVocabTrack(t);
+                        setVocabPage(0);
+                      }}
+                      className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+                        vocabTrack === t
+                          ? 'border-[#1A2B49] bg-[#1A2B49] text-white'
+                          : 'border-[#D8CEB8] bg-[#FFFDF8] text-[#3B4C69]'
+                      }`}
+                    >
+                      {trackLabel(t)}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#647082]">Word set</label>
+                <select
+                  value={safeVocabPage}
+                  onChange={(e) => setVocabPage(Number(e.target.value))}
+                  className="mt-1 rounded-lg border border-[#D8CEB8] bg-[#FFFDF8] px-3 py-2 text-sm text-[#1A2B49]"
+                >
+                  {Array.from({ length: totalVocabPages }).map((_, idx) => {
+                    const slice = allTrackVocab.slice(idx * 4, idx * 4 + 4);
+                    const preview = slice.map((w) => w.word).join(', ');
+                    return (
+                      <option key={idx} value={idx}>
+                        Set {idx + 1} of {totalVocabPages}: {preview}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            </>
           )}
 
           <div>
