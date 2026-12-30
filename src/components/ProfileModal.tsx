@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Download, Plus, Trash2, Upload, UserCheck, X } from 'lucide-react';
 import { AppStorageState, GradeBand, Handedness, StudentProfile, TrackLevel } from '../types';
 import {
@@ -29,6 +29,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onDeleteProfile,
   onReplaceAllState,
 }) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const trigger = document.activeElement;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (trigger instanceof HTMLElement) trigger.focus();
+    };
+  }, []);
+
   const [mode, setMode] = useState<'list' | 'create' | 'edit'>('list');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -120,12 +131,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#1B2A4A]/45 p-4 backdrop-blur-[2px]">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#DFD8C8] bg-[#FAF8F2] shadow-2xl">
+    <dialog ref={dialogRef} aria-labelledby="profile-dialog-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      className="no-print fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-[#DFD8C8] bg-[#FAF8F2] text-[#1A2B49] shadow-2xl backdrop:bg-[#1B2A4A]/45 backdrop:backdrop-blur-[2px]">
+      <div>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#DFD8C8] bg-[#F3EFE6] px-6 py-4">
           <div>
-            <h2 className="font-academic text-xl font-semibold text-[#1B2A4A]">
+            <h2 id="profile-dialog-title" className="font-academic text-xl font-semibold text-[#1B2A4A]">
               Student Roster & Profiles
             </h2>
             <p className="text-xs text-[#526075]">
@@ -144,7 +157,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         <div className="p-6">
           {statusMessage && (
-            <div className="mb-4 rounded-lg border border-[#2A5C4E]/30 bg-[#F2F7F5] px-3.5 py-2 text-sm text-[#2A5C4E]">
+            <div role="status" className="mb-4 rounded-lg border border-[#2A5C4E]/30 bg-[#F2F7F5] px-3.5 py-2 text-sm text-[#2A5C4E]">
               {statusMessage}
             </div>
           )}
@@ -214,7 +227,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                             type="button"
                             onClick={() => onDeleteProfile(p.id)}
                             className="rounded-lg border border-[#9E3B3B]/25 p-1.5 text-[#9E3B3B] hover:bg-[#9E3B3B]/10"
-                            title={`Remove ${p.name}`}
+                            aria-label={`Remove ${p.name}`}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -244,7 +257,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <Download className="h-3.5 w-3.5" />
                     <span>Backup JSON</span>
                   </button>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#DFD8C8] bg-white px-3 py-2 text-xs font-medium text-[#35476B] hover:bg-[#F3EFE6]">
+                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-[#DFD8C8] bg-white px-3 py-2 text-xs font-medium text-[#35476B] hover:bg-[#F3EFE6]">
                     <Upload className="h-3.5 w-3.5" />
                     <span>Restore</span>
                     <input
@@ -260,10 +273,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           ) : (
             <form onSubmit={handleSubmitForm} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
+                <label htmlFor="student-name" className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
                   Student Name
                 </label>
                 <input
+                  id="student-name"
                   type="text"
                   required
                   maxLength={40}
@@ -275,10 +289,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
+                <p id="grade-band-label" className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
                   Grade Level Band
-                </label>
-                <div className="mt-1.5 grid grid-cols-3 gap-2">
+                </p>
+                <div role="group" aria-labelledby="grade-band-label" className="mt-1.5 grid grid-cols-3 gap-2">
                   {(
                     [
                       { id: 'grades-1-2', label: 'Grades 1–2', note: 'Beginner pace' },
@@ -289,6 +303,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                     <button
                       key={g.id}
                       type="button"
+                      aria-pressed={gradeBand === g.id}
                       onClick={() => handleGradeChange(g.id)}
                       className={`rounded-lg border p-2.5 text-left transition-colors ${
                         gradeBand === g.id
@@ -311,10 +326,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
+                  <label htmlFor="profile-track" className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
                     Starting Difficulty Track
                   </label>
-                  <select
+                  <select id="profile-track"
                     value={track}
                     onChange={(e) => setTrack(e.target.value as TrackLevel)}
                     className="mt-1.5 w-full rounded-lg border border-[#D8D0BE] bg-white px-3 py-2 text-sm text-[#1B2A4A] focus:border-[#1B2A4A] focus:outline-none"
@@ -326,10 +341,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
+                  <p id="handedness-label" className="block text-xs font-semibold uppercase tracking-wider text-[#526075]">
                     Writing Handedness
-                  </label>
-                  <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  </p>
+                  <div role="group" aria-labelledby="handedness-label" className="mt-1.5 grid grid-cols-2 gap-2">
                     {(
                       [
                         { id: 'right', label: 'Right-Handed' },
@@ -339,6 +354,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                       <button
                         key={h.id}
                         type="button"
+                        aria-pressed={handedness === h.id}
                         onClick={() => setHandedness(h.id)}
                         className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
                           handedness === h.id
@@ -372,6 +388,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import {
   AppStorageState,
+  AssessmentDraft,
   NavSection,
   StudentProfile,
   TestAttempt,
@@ -8,9 +9,10 @@ import {
   VocabEntry,
 } from './types';
 import {
+  finishDraft,
+  getStorageProblem,
   loadStorageState,
   recordItemCompletion,
-  recordTestAttempt,
   saveStorageState,
   updateProfileInState,
 } from './storage/profileStore';
@@ -35,8 +37,10 @@ export const App: React.FC = () => {
     startIndex: number;
   } | null>(null);
 
-  useEffect(() => {
+  const [storageProblem, setStorageProblem] = useState(getStorageProblem);
+  useLayoutEffect(() => {
     saveStorageState(storage);
+    setStorageProblem(getStorageProblem());
   }, [storage]);
 
   const activeProfile: StudentProfile =
@@ -93,7 +97,14 @@ export const App: React.FC = () => {
   };
 
   const handleSaveTestAttempt = (attempt: TestAttempt, practicedVocabIds: string[]) => {
-    updateActiveProfile((p) => recordTestAttempt(p, attempt, practicedVocabIds));
+    updateActiveProfile((p) => finishDraft(p, attempt, practicedVocabIds));
+  };
+
+  const handleChangeDraft = (draft: AssessmentDraft) => {
+    updateActiveProfile((profile) => ({
+      ...profile,
+      assessmentDrafts: { ...profile.assessmentDrafts, [activeProfile.track]: draft },
+    }));
   };
 
   const handleMarkChapterRead = (chapterId: string) => {
@@ -164,6 +175,11 @@ export const App: React.FC = () => {
         onOpenProfiles={() => setProfileModalOpen(true)}
       />
 
+      {storageProblem && <p role="alert" className="mx-auto max-w-3xl px-4 pt-4 text-sm font-semibold text-[#9C3A3A]">
+        {storageProblem === 'corrupt'
+          ? 'Saved profiles could not be read. The original data is still on this device. You can restore a backup from Profiles.'
+          : 'This device could not save your progress. Keep this page open and use Profiles to export a backup.'}
+      </p>}
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         {activeSection === 'desk' && (
           <DeskPage
@@ -187,7 +203,10 @@ export const App: React.FC = () => {
 
         {activeSection === 'assessments' && (
           <AssessmentsPage
+            key={`${activeProfile.id}/${activeProfile.track}`}
             profile={activeProfile}
+            draft={activeProfile.assessmentDrafts?.[activeProfile.track]}
+            onChangeDraft={handleChangeDraft}
             onSaveAttempt={handleSaveTestAttempt}
             onOpenLesson={handleOpenLesson}
           />
@@ -219,7 +238,10 @@ export const App: React.FC = () => {
           onAddProfile={handleAddProfile}
           onUpdateProfile={handleUpdateProfile}
           onDeleteProfile={handleDeleteProfile}
-          onReplaceAllState={(next) => setStorage(next)}
+          onReplaceAllState={(next) => {
+            saveStorageState(next, true);
+            setStorage(next);
+          }}
         />
       )}
     </div>

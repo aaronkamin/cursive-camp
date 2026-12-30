@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Newsreader", "Georgia", "Times New Roman", serif;
-  --font-sans: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Georgia", "Times New Roman", serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   --color-paper: #F7F4EC;
   --color-paper-warm: #EFEADE;
@@ -14,7 +14,7 @@
   --color-rule-rose: #D29696;
   --color-hairline: #E2DAC8;
   --color-forest: #2D5B4E;
-  --color-brass: #966E29;
+  --color-brass: #866020;
   --color-crimson: #9C3A3A;
 }
 
@@ -71,4 +71,60 @@
     width: 100% !important;
     background: #ffffff !important;
   }
+}
+
+@media screen {
+  button, select, input:not([type="file"]):not([type="checkbox"]) {
+    min-height: 44px;
+  }
+
+  button {
+    min-width: 44px;
+  }
+
+  :is(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid #2D5B4E;
+    outline-offset: 3px;
+  }
+}
+
+.touch-writing-surface {
+  -webkit-touch-callout: none;
+}
+
+.assessment-sheet {
+  margin-bottom: calc(106px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom));
+}
+
+.test-action-bar {
+  position: fixed;
+  z-index: 20;
+  right: 0;
+  bottom: var(--keyboard-inset, 0px);
+  left: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--color-paper-sheet);
+  border-top: 1px solid var(--color-hairline);
+  box-shadow: 0 -3px 14px rgb(26 43 73 / 7%);
+}
+
+.secondary-action {
+  border: 1px solid #B8AC96;
+  border-radius: .5rem;
+  padding: .375rem .875rem;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Give the reading prompt the full visual viewport while the keyboard is up. */
+body:has(#reading-answer:focus) > #root > div > header {
+  position: relative;
 }

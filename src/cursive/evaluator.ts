@@ -130,7 +130,7 @@ export function evaluateCursiveAttempt(
       continuityScore: 0,
       passed: false,
       headline: 'Write on the ruled lines to receive feedback.',
-      feedback: ['Use your stylus, finger, or mouse to trace or write the full exemplar.'],
+      feedback: ['Write the whole letter or word on the lines, including any dots or crosses.'],
     };
   }
 
@@ -210,55 +210,60 @@ export function evaluateCursiveAttempt(
   const continuityScore = clampScore(100 - Math.max(0, strokeDiff - (track === 'beginner' ? 1 : 0)) * liftPenalty);
 
   // Weighted Composite Score
-  const overallScore = clampScore(
+  const weightedScore = clampScore(
     pathAccuracy * 0.48 +
       directionScore * 0.22 +
       proportionScore * 0.2 +
       continuityScore * 0.1,
   );
 
+  const targetLength = targetStrokePoints.reduce((length, stroke) => length + polylineLength(stroke), 0);
+  const inkLength = alignedUserStrokes.reduce((length, stroke) => length + polylineLength(stroke), 0);
+  const lengthRatio = inkLength / Math.max(1, targetLength);
+  const excessInk = lengthRatio > 2.1;
+  const missingInk = lengthRatio < 0.48 || targetToUserAvg > tolerance * 1.15;
+  const shapeMismatch = proportionScore < 40 || directionScore < 50;
+  const overallScore = excessInk || missingInk || shapeMismatch ? Math.min(weightedScore, 45) : weightedScore;
   const passed = overallScore >= TRACK_PASS_THRESHOLD[track];
 
   // Construct calm, actionable pedagogical feedback
   const feedback: string[] = [];
 
-  if (targetToUserAvg > tolerance * 1.15) {
-    feedback.push(
-      'Part of the letter or word was left unfinished—complete the full exit tail and any dots or crossbars.',
-    );
-  } else if (pathAccuracy >= 85) {
-    feedback.push('Clean stroke path with confident curve control.');
-  } else if (pathAccuracy >= 68) {
-    feedback.push('Good overall shape; slow down slightly around the curved turns to stay close to the exemplar.');
-  } else {
-    feedback.push('Try watching the animated nib demonstration once more and tracing smoothly from the green start dot.');
+  if (excessInk) {
+    feedback.push('Try one smooth line through each letter. Avoid going over the same part again and again.');
+  } else if (missingInk) {
+    feedback.push('Write the whole word, including the last curve and any dots or crosses.');
+  } else if (shapeMismatch) {
+    feedback.push('Check the letters and their order. Look at where each letter touches the lines.');
+  } else if (pathAccuracy < 85) {
+    feedback.push('Slow down at the curves and joins so each letter has a clear shape.');
   }
 
   if (directionScore < 62) {
-    feedback.push(
-      'Check stroke direction: move smoothly left-to-right along the cursive flow rather than reversing strokes.',
-    );
+    feedback.push('Start at the left and move through the letters in order.');
   }
 
   if (tBounds.minY <= HEADLINE_Y + 20 && uBounds.minY > tBounds.minY + 14) {
-    feedback.push('Tall stems and upper loops should rise higher toward the top headline.');
+    feedback.push('Bring tall stems and loops closer to the top line.');
   } else if (tBounds.minY >= MIDLINE_Y - 8 && uBounds.minY < MIDLINE_Y - 16) {
-    feedback.push('Keep lowercase body height tucked right beneath the dashed midline.');
+    feedback.push('Keep the tops of small letters near the dashed line.');
   }
 
   if (uBounds.maxY < BASELINE_Y - 12) {
-    feedback.push('Let the base of each letter rest firmly on the solid baseline.');
+    feedback.push('Rest the bottom of each letter on the solid line.');
   } else if (tBounds.maxY <= BASELINE_Y + 8 && uBounds.maxY > BASELINE_Y + 14) {
-    feedback.push('Avoid dipping below the solid baseline on letters without descenders.');
+    feedback.push('Keep letters on the solid line unless they have a tail that goes below it.');
   } else if (tBounds.maxY >= 135 && uBounds.maxY < 126) {
-    feedback.push('Extend descender loops all the way down toward the bottom descender line.');
+    feedback.push('Bring the loops below the solid line down toward the bottom guide.');
   }
 
   if (actualStrokes > expectedStrokes + 1) {
     feedback.push(
-      `Keep the pen gliding continuously (${expectedStrokes} expected ${expectedStrokes === 1 ? 'stroke' : 'strokes'}, ${actualStrokes} drawn).`,
+      'Try joining more letters before lifting your pencil.',
     );
   }
+
+  if (feedback.length === 0) feedback.push('Your letters follow the model and sit well on the lines.');
 
   let headline = 'Keep Practicing';
   if (overallScore >= 90) {

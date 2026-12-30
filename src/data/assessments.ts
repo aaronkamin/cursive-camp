@@ -30,7 +30,7 @@ export interface AssessmentBlueprint {
   writingTasks: WritingExamItem[];
   readingTasks: ReadingExamItem[];
   vocabTasks: VocabExamItem[];
-  recommendedLessonIds: string[];
+  reviewLessons: Record<'writing' | 'reading' | 'vocabulary', string>;
 }
 
 export const ASSESSMENTS: AssessmentBlueprint[] = [
@@ -92,7 +92,11 @@ export const ASSESSMENTS: AssessmentBlueprint[] = [
         clue: 'A giant glowing light shining far away in the night sky (4 letters, starts with s).',
       },
     ],
-    recommendedLessonIds: ['beg-1-alphabet-am', 'beg-3-first-words', 'beg-4-nature-words'],
+    reviewLessons: {
+      writing: 'beg-1-alphabet-am',
+      reading: 'beg-3-first-words',
+      vocabulary: 'beg-4-nature-words',
+    },
   },
   {
     id: 'exam-intermediate',
@@ -152,7 +156,11 @@ export const ASSESSMENTS: AssessmentBlueprint[] = [
         clue: 'A portable lamp with a glass or metal frame to shield its light (7 letters).',
       },
     ],
-    recommendedLessonIds: ['int-1-landscape-words', 'int-2-connecting-capitals', 'int-5-science-history-words'],
+    reviewLessons: {
+      writing: 'int-2-connecting-capitals',
+      reading: 'int-1-landscape-words',
+      vocabulary: 'int-5-science-history-words',
+    },
   },
   {
     id: 'exam-advanced',
@@ -212,7 +220,11 @@ export const ASSESSMENTS: AssessmentBlueprint[] = [
         clue: 'Clear, fluent, and persuasive in writing or speech (Latin: e- + loqui).',
       },
     ],
-    recommendedLessonIds: ['adv-1-writing-roots', 'adv-2-earth-science', 'adv-4-copywork'],
+    reviewLessons: {
+      writing: 'adv-4-copywork',
+      reading: 'adv-1-writing-roots',
+      vocabulary: 'adv-2-earth-science',
+    },
   },
 ];
 

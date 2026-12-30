@@ -10,6 +10,7 @@ interface CursivePreviewProps {
   showStartDots?: boolean;
   repeatCount?: number;
   className?: string;
+  ariaLabel?: string;
 }
 
 export const CursivePreview: React.FC<CursivePreviewProps> = ({
@@ -20,6 +21,7 @@ export const CursivePreview: React.FC<CursivePreviewProps> = ({
   showStartDots = false,
   repeatCount = 1,
   className = '',
+  ariaLabel,
 }) => {
   const rendered = useMemo(() => buildCursiveWord(text), [text]);
 
@@ -58,7 +60,7 @@ export const CursivePreview: React.FC<CursivePreviewProps> = ({
       style={{ height }}
       className={`w-full max-w-full overflow-visible ${className}`}
       role="img"
-      aria-label={variant === 'blank' ? 'Ruled cursive lines' : `Cursive exemplar for ${text}`}
+      aria-label={ariaLabel ?? (variant === 'blank' ? 'Ruled cursive lines' : `Cursive exemplar for ${text}`)}
     >
       {/* Optional slant guides */}
       {slantLines.map((x) => (

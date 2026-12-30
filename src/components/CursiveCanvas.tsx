@@ -10,6 +10,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import {
+  InkPoint,
   Point,
   PracticeScaffold,
   StrokeEvaluation,
@@ -39,10 +40,9 @@ interface CursiveCanvasProps {
   onNext?: () => void;
   nextLabel?: string;
   submitLabel?: string;
-}
-
-interface DrawnPoint extends Point {
-  pressure: number;
+  examInk?: { strokes: InkPoint[][]; evaluation: StrokeEvaluation | null };
+  onInkEdit?: (strokes: InkPoint[][]) => void;
+  onDrawingChange?: (drawing: boolean) => void;
 }
 
 export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
@@ -55,14 +55,19 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
   onNext,
   nextLabel = 'Next',
   submitLabel = 'Check My Writing',
+  examInk,
+  onInkEdit,
+  onDrawingChange,
 }) => {
   const [scaffold, setScaffold] = useState<PracticeScaffold>(
     examMode ? 'freehand' : defaultScaffold,
   );
   const [showSlantGuides, setShowSlantGuides] = useState(true);
   const [showBreakdown, setShowBreakdown] = useState(false);
-  const [strokes, setStrokes] = useState<DrawnPoint[][]>([]);
-  const [evaluation, setEvaluation] = useState<StrokeEvaluation | null>(null);
+  const [practiceStrokes, setPracticeStrokes] = useState<InkPoint[][]>([]);
+  const [practiceEvaluation, setPracticeEvaluation] = useState<StrokeEvaluation | null>(null);
+  const strokes = examInk?.strokes ?? practiceStrokes;
+  const evaluation = examInk ? examInk.evaluation : practiceEvaluation;
 
   const [isAnimating, setIsAnimating] = useState(false);
   const [animSpeed, setAnimSpeed] = useState<0.5 | 1>(1);
@@ -70,18 +75,19 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const isDrawingRef = useRef(false);
-  const currentStrokeRef = useRef<DrawnPoint[]>([]);
+  const activePointer = useRef<number | null>(null);
+  const strokeRect = useRef<DOMRect | null>(null);
+  const currentStrokeRef = useRef<InkPoint[]>([]);
   const animFrameRef = useRef<number | null>(null);
 
   const rendered = useMemo(() => buildCursiveWord(targetText), [targetText]);
 
   useEffect(() => {
-    setStrokes([]);
-    setEvaluation(null);
+    setPracticeStrokes([]);
+    setPracticeEvaluation(null);
     setShowBreakdown(false);
     setScaffold(examMode ? 'freehand' : defaultScaffold);
-    if (!examMode) {
+    if (!examMode && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       // Automatically show the word being written once so learners watch before tracing
       setAnimProgress(0);
       setIsAnimating(true);
@@ -101,7 +107,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
       const sidePad = 28;
       const contentWidth = Math.max(rendered.totalWidth, 140);
       const scaleX = (cssWidth - sidePad * 2) / contentWidth;
-      const scale = Math.min(scaleY, scaleX, 1.95);
+      const scale = Math.max(0.01, Math.min(scaleY, scaleX, 1.95));
 
       const drawnW = contentWidth * scale;
       const offsetX = Math.max(sidePad, (cssWidth - drawnW) / 2);
@@ -166,7 +172,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
     if (!canvas || !container) return;
 
     const rect = container.getBoundingClientRect();
-    const cssWidth = Math.max(280, Math.floor(rect.width));
+    const cssWidth = Math.max(1, Math.floor(rect.width) - 2);
     const cssHeight = track === 'beginner' ? 270 : track === 'intermediate' ? 245 : 225;
 
     const dpr = window.devicePixelRatio || 1;
@@ -268,7 +274,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
         const start = toScreen(stroke.points[0]);
         ctx.beginPath();
         ctx.arc(start.x, start.y, stroke.isSecondary ? 4 : 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = stroke.isSecondary ? '#966E29' : '#2D5B4E';
+        ctx.fillStyle = stroke.isSecondary ? '#866020' : '#2D5B4E';
         ctx.fill();
       });
       ctx.restore();
@@ -326,7 +332,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
 
     // Student Ink Strokes
     const allUserStrokes =
-      isDrawingRef.current && currentStrokeRef.current.length > 0
+      activePointer.current !== null && currentStrokeRef.current.length > 0
         ? [...strokes, currentStrokeRef.current]
         : strokes;
 
@@ -378,85 +384,114 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
     redraw();
   }, [redraw]);
 
-  useEffect(() => {
-    const handleResize = () => redraw();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [redraw]);
-
-  const clientToCanonical = (e: React.PointerEvent<HTMLCanvasElement>): DrawnPoint | null => {
+  const resetPointer = useCallback(() => {
+    const id = activePointer.current;
+    if (id === null) return;
+    activePointer.current = null;
+    strokeRect.current = null;
+    currentStrokeRef.current = [];
     const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const xPx = e.clientX - rect.left;
-    const yPx = e.clientY - rect.top;
+    if (canvas?.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    onDrawingChange?.(false);
+  }, [onDrawingChange]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      resetPointer();
+      redraw();
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleResize);
+    };
+  }, [redraw, resetPointer]);
+
+  const editInk = (next: InkPoint[][]) => {
+    if (onInkEdit) onInkEdit(next);
+    else {
+      setPracticeStrokes(next);
+      setPracticeEvaluation(null);
+    }
+  };
+
+  const toInkPoint = (event: PointerEvent, rect: DOMRect): InkPoint => {
     const { scale, offsetX, offsetY } = getTransform(rect.width, rect.height);
     return {
-      x: (xPx - offsetX) / scale,
-      y: (yPx - offsetY) / scale,
-      pressure: e.pointerType === 'pen' ? Math.max(0.2, Math.min(1, e.pressure)) : 0.55,
+      x: (event.clientX - rect.left - offsetX) / scale,
+      y: (event.clientY - rect.top - offsetY) / scale,
+      pressure: event.pointerType === 'pen' ? Math.max(0.2, Math.min(1, event.pressure)) : 0.55,
     };
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
-    const pt = clientToCanonical(e);
-    if (!pt) return;
-
-    if (isAnimating || animProgress > 0) {
-      setIsAnimating(false);
-      setAnimProgress(0);
-    }
-
-    isDrawingRef.current = true;
-    currentStrokeRef.current = [pt];
+  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    event.preventDefault();
+    if (activePointer.current !== null || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    activePointer.current = event.pointerId;
+    const rect = event.currentTarget.getBoundingClientRect();
+    strokeRect.current = rect;
+    currentStrokeRef.current = [toInkPoint(event.nativeEvent, rect)];
+    onDrawingChange?.(true);
+    if (evaluation) editInk(strokes);
+    setIsAnimating(false);
+    setAnimProgress(0);
     redraw();
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current) return;
-    e.preventDefault();
-    const pt = clientToCanonical(e);
-    if (!pt) return;
-
-    const current = currentStrokeRef.current;
-    const last = current[current.length - 1];
-    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1.2) {
-      current.push(pt);
+  const appendPointerSamples = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointer.current !== event.pointerId || !strokeRect.current) return false;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const original = strokeRect.current;
+    if (rect.width !== original.width || rect.height !== original.height ||
+        rect.left !== original.left || rect.top !== original.top) {
+      resetPointer();
       redraw();
+      return false;
     }
+    const native = event.nativeEvent;
+    const samples = native.getCoalescedEvents?.();
+    const current = currentStrokeRef.current;
+    for (const sample of samples?.length ? samples : [native]) {
+      const point = toInkPoint(sample, original);
+      const last = current[current.length - 1];
+      if (Math.hypot(point.x - last.x, point.y - last.y) >= 1.2) current.push(point);
+    }
+    return true;
   };
 
-  const finishStroke = () => {
-    if (!isDrawingRef.current) return;
-    isDrawingRef.current = false;
+  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    event.preventDefault();
+    if (appendPointerSamples(event)) redraw();
+  };
+
+  const finishStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!appendPointerSamples(event)) return;
     const finished = currentStrokeRef.current;
-    currentStrokeRef.current = [];
-    if (finished.length >= 1) {
-      const normalized =
-        finished.length === 1
-          ? [
-              finished[0],
-              {
-                x: finished[0].x + 1.5,
-                y: finished[0].y + 0.5,
-                pressure: finished[0].pressure,
-              },
-            ]
-          : finished;
-      setStrokes((prev) => [...prev, normalized]);
+    resetPointer();
+    // A tap also represents the dot on i or j.
+    if (finished.length === 1) {
+      const point = finished[0];
+      finished.push({ ...point, x: point.x + 1.5, y: point.y + 0.5 });
     }
+    editInk([...strokes, finished]);
+  };
+
+  const cancelStroke = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointer.current !== event.pointerId) return;
+    resetPointer();
+    redraw();
   };
 
   const handleUndo = () => {
-    setStrokes((prev) => prev.slice(0, -1));
-    setEvaluation(null);
+    resetPointer();
+    editInk(strokes.slice(0, -1));
   };
 
   const handleClear = () => {
-    setStrokes([]);
-    setEvaluation(null);
+    resetPointer();
+    editInk([]);
     setIsAnimating(false);
     setAnimProgress(0);
   };
@@ -474,7 +509,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
     const result = evaluateCursiveAttempt(strokes, rendered, track, {
       allowHorizontalOffset: scaffold === 'freehand',
     });
-    setEvaluation(result);
+    setPracticeEvaluation(result);
     onEvaluated?.(result);
   };
 
@@ -522,7 +557,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
                   type="button"
                   onClick={() => {
                     setScaffold(opt.id);
-                    setEvaluation(null);
+                    setPracticeEvaluation(null);
                   }}
                   className={`rounded-full px-3 py-1 transition-colors ${
                     scaffold === opt.id
@@ -538,9 +573,10 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
 
           <button
             type="button"
+            aria-pressed={showSlantGuides}
             onClick={() => setShowSlantGuides((v) => !v)}
             className={`text-xs font-medium transition-colors ${
-              showSlantGuides ? 'text-[#1A2B49] underline underline-offset-4' : 'text-[#8490A1]'
+              showSlantGuides ? 'text-[#1A2B49] underline underline-offset-4' : 'text-[#647082]'
             }`}
           >
             Slant lines
@@ -568,7 +604,11 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
+          onPointerCancel={cancelStroke}
+          onLostPointerCapture={cancelStroke}
+          onContextMenu={(event) => event.preventDefault()}
+          aria-label="Ruled cursive writing area"
+          role="img"
           className="touch-writing-surface block w-full cursor-crosshair"
         />
       </div>
@@ -596,7 +636,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        {!examInk && <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleEvaluate}
@@ -617,23 +657,24 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
               <ArrowRight className="h-4 w-4" />
             </button>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Calm, Plain-English Coaching Result */}
       {evaluation && (
         <div
+          role="status"
           className={`rounded-lg border px-5 py-4 ${
             evaluation.passed
               ? 'border-[#2D5B4E]/30 bg-[#F3F8F5]'
-              : 'border-[#966E29]/30 bg-[#FCF8EF]'
+              : 'border-[#866020]/30 bg-[#FCF8EF]'
           }`}
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="flex items-baseline gap-3">
               <span
                 className={`font-academic text-2xl font-bold ${
-                  evaluation.passed ? 'text-[#2D5B4E]' : 'text-[#966E29]'
+                  evaluation.passed ? 'text-[#2D5B4E]' : 'text-[#866020]'
                 }`}
               >
                 {evaluation.overallScore}%
@@ -645,6 +686,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
 
             <button
               type="button"
+              aria-expanded={showBreakdown}
               onClick={() => setShowBreakdown((v) => !v)}
               className="inline-flex items-center gap-1 text-xs font-medium text-[#5A6577] hover:text-[#1A2B49]"
             >
@@ -682,7 +724,7 @@ export const CursiveCanvas: React.FC<CursiveCanvasProps> = ({
                         m.value >= 75
                           ? 'bg-[#2D5B4E]'
                           : m.value >= 55
-                            ? 'bg-[#966E29]'
+                            ? 'bg-[#866020]'
                             : 'bg-[#9C3A3A]'
                       }`}
                       style={{ width: `${m.value}%` }}

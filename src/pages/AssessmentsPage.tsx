@@ -1,197 +1,162 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ClipboardCheck, RotateCcw } from 'lucide-react';
-import { StrokeEvaluation, StudentProfile, TestAttempt } from '../types';
+import type { AssessmentDraft, StudentProfile, TestAttempt } from '../types';
 import { getAssessmentByTrack } from '../data/assessments';
 import { getLessonById } from '../data/curriculum';
 import { trackLabel } from '../storage/profileStore';
+import { makeAttempt, normalizeAnswer, startDraft } from '../assessment/attempt';
+import { evaluateCursiveAttempt } from '../cursive/evaluator';
+import { buildCursiveWord } from '../cursive/wordBuilder';
 import { CursiveCanvas } from '../components/CursiveCanvas';
 import { CursivePreview } from '../components/CursivePreview';
 
 interface AssessmentsPageProps {
   profile: StudentProfile;
+  draft?: AssessmentDraft;
+  onChangeDraft: (draft: AssessmentDraft) => void;
   onSaveAttempt: (attempt: TestAttempt, practicedVocabIds: string[]) => void;
   onOpenLesson: (lessonId: string) => void;
 }
 
-type ExamStage = 'overview' | 'writing' | 'reading' | 'vocabulary' | 'report';
+const sectionLabels = { writing: 'Writing', reading: 'Reading Cursive', vocabulary: 'Vocabulary' };
+const sectionNumbers = { writing: 1, reading: 2, vocabulary: 3 };
+const answerInput = 'mt-1 w-full max-w-sm rounded-lg border border-[#A99C84] bg-white px-3.5 py-2 text-base text-[#1A2B49]';
 
 export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
-  profile,
-  onSaveAttempt,
-  onOpenLesson,
+  profile, draft, onChangeDraft, onSaveAttempt, onOpenLesson,
 }) => {
-  const exam = useMemo(() => getAssessmentByTrack(profile.track), [profile.track]);
-
-  const [stage, setStage] = useState<ExamStage>('overview');
-  const [writingIdx, setWritingIdx] = useState(0);
-  const [writingScores, setWritingScores] = useState<Record<string, number>>({});
-  const [currentWritingEval, setCurrentWritingEval] = useState<StrokeEvaluation | null>(null);
-
-  const [readingAnswers, setReadingAnswers] = useState<Record<string, string>>({});
-
-  const [vocabIdx, setVocabIdx] = useState(0);
-  const [vocabTextInput, setVocabTextInput] = useState('');
-  const [vocabResults, setVocabResults] = useState<
-    Record<string, { wordMatch: boolean; penmanshipScore: number }>
-  >({});
-  const [currentVocabEval, setCurrentVocabEval] = useState<StrokeEvaluation | null>(null);
-
+  const exam = getAssessmentByTrack(profile.track);
+  const [open, setOpen] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [completedAttempt, setCompletedAttempt] = useState<TestAttempt | null>(null);
+  const advancedItem = useRef<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const readingRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const stage = completedAttempt ? 'report' : open && draft ? draft.section : 'overview';
+  const index = draft?.index ?? 0;
+  const taskCount = draft && {
+    writing: exam.writingTasks.length,
+    reading: exam.readingTasks.length,
+    vocabulary: exam.vocabTasks.length,
+  }[draft.section];
+  const itemKey = draft && `${draft.id}/${draft.section}/${index}`;
 
-  // Reset active exam cleanly if the student switches learning level mid-test
+  useLayoutEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    if (stage !== 'overview') window.scrollTo(0, 0);
+  }, [stage, index]);
+
   useEffect(() => {
-    setStage('overview');
-    setWritingIdx(0);
-    setWritingScores({});
-    setCurrentWritingEval(null);
-    setReadingAnswers({});
-    setVocabIdx(0);
-    setVocabTextInput('');
-    setVocabResults({});
-    setCurrentVocabEval(null);
-    setCompletedAttempt(null);
-  }, [profile.track]);
+    const viewport = window.visualViewport;
+    const panel = panelRef.current;
+    const page = pageRef.current;
+    if (!viewport || !panel || !page) return;
+    let frame = 0;
+    const layout = () => {
+      page.style.setProperty('--keyboard-inset',
+        `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const prompt = readingRef.current;
+        if (!prompt?.contains(document.activeElement)) return;
+        const bounds = prompt.getBoundingClientRect();
+        const availableBottom = viewport.offsetTop + viewport.height - panel.offsetHeight;
+        if (bounds.top < viewport.offsetTop + 8 || bounds.bottom > availableBottom - 8) {
+          window.scrollBy(0, bounds.top - viewport.offsetTop - 8);
+        }
+      });
+    };
+    viewport.addEventListener('resize', layout);
+    viewport.addEventListener('scroll', layout);
+    layout();
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener('resize', layout);
+      viewport.removeEventListener('scroll', layout);
+      page.style.removeProperty('--keyboard-inset');
+    };
+  }, [stage]);
 
   const startExam = () => {
-    setStage('writing');
-    setWritingIdx(0);
-    setWritingScores({});
-    setCurrentWritingEval(null);
-    setReadingAnswers({});
-    setVocabIdx(0);
-    setVocabTextInput('');
-    setVocabResults({});
-    setCurrentVocabEval(null);
+    onChangeDraft(startDraft(exam));
     setCompletedAttempt(null);
+    setOpen(true);
   };
 
-  const currentWritingTask = exam.writingTasks[writingIdx];
-  const currentVocabTask = exam.vocabTasks[vocabIdx];
-
-  const handleWritingEvaluated = (res: StrokeEvaluation) => {
-    setCurrentWritingEval(res);
-    setWritingScores((prev) => ({
-      ...prev,
-      [currentWritingTask.id]: Math.max(prev[currentWritingTask.id] ?? 0, res.overallScore),
-    }));
+  const exit = () => {
+    if (window.confirm('Exit this test? You can resume where you left off.')) setOpen(false);
   };
 
-  const advanceWriting = () => {
-    setCurrentWritingEval(null);
-    if (writingIdx < exam.writingTasks.length - 1) {
-      setWritingIdx((i) => i + 1);
-    } else {
-      setStage('reading');
-    }
+  const readingTask = exam.readingTasks[index];
+  const writingTask = exam.writingTasks[index];
+  const vocabTask = exam.vocabTasks[index];
+  const hasAnswer = Boolean(draft && normalizeAnswer(draft.text));
+  const locked = draft?.wordMatch != null;
+  const hasScore = Boolean(draft?.evaluation);
+  const canScore = Boolean(draft?.strokes.length && !drawing);
+  const atEnd = taskCount === index + 1;
+  const actionLabel = stage === 'reading'
+    ? atEnd ? 'Continue to Vocabulary' : 'Next Word'
+    : !hasScore ? 'Score Writing'
+      : stage === 'writing' ? atEnd ? 'Continue to Reading' : 'Next Prompt'
+        : atEnd ? 'Finish Test' : 'Next Word';
+
+  const score = () => {
+    if (!draft || !canScore) return;
+    const target = stage === 'writing' ? writingTask.target : vocabTask.word;
+    const evaluation = evaluateCursiveAttempt(draft.strokes, buildCursiveWord(target), exam.track, { allowHorizontalOffset: true });
+    const wordMatch = stage === 'vocabulary'
+      ? draft.wordMatch ?? (normalizeAnswer(draft.text) === normalizeAnswer(vocabTask.word))
+      : null;
+    onChangeDraft({ ...draft, evaluation, wordMatch });
+    requestAnimationFrame(() => {
+      actionRef.current?.scrollIntoView({ block: 'nearest' });
+      actionRef.current?.focus({ preventScroll: true });
+    });
   };
 
-  const handleVocabEvaluated = (res: StrokeEvaluation) => {
-    setCurrentVocabEval(res);
-    const wordMatch =
-      vocabTextInput.trim().toLowerCase() === currentVocabTask.word.toLowerCase();
-    setVocabResults((prev) => ({
-      ...prev,
-      [currentVocabTask.id]: {
-        wordMatch,
-        penmanshipScore: res.overallScore,
-      },
-    }));
-  };
-
-  const finalizeExam = (
-    finalVocabMap: Record<string, { wordMatch: boolean; penmanshipScore: number }>,
-  ) => {
-    const writingAvg = Math.round(
-      exam.writingTasks.reduce((sum, t) => sum + (writingScores[t.id] ?? 0), 0) /
-        Math.max(1, exam.writingTasks.length),
-    );
-
-    const readingCorrect = exam.readingTasks.filter(
-      (r) =>
-        (readingAnswers[r.id] ?? '').trim().toLowerCase() === r.cursiveText.trim().toLowerCase(),
-    ).length;
-    const readingPct = Math.round((readingCorrect / Math.max(1, exam.readingTasks.length)) * 100);
-
-    const vocabPct = Math.round(
-      exam.vocabTasks.reduce((sum, v) => {
-        const entry = finalVocabMap[v.id];
-        if (!entry) return sum;
-        return sum + (entry.wordMatch ? 50 : 0) + entry.penmanshipScore * 0.5;
-      }, 0) / Math.max(1, exam.vocabTasks.length),
-    );
-
-    const overallPercent = Math.round(writingAvg * 0.45 + readingPct * 0.25 + vocabPct * 0.3);
-    const passed = overallPercent >= exam.passPercent;
-
-    const attempt: TestAttempt = {
-      id: `exam-${Date.now()}`,
-      assessmentId: exam.id,
-      assessmentTitle: exam.title,
-      track: exam.track,
-      date: new Date().toISOString(),
-      overallPercent,
-      passed,
-      sections: [
-        {
-          sectionTitle: 'Writing',
-          score: writingAvg,
-          maxScore: 100,
-          notes:
-            writingAvg >= 78
-              ? 'Steady letterform control and clean baseline contact.'
-              : 'Spend a few minutes reviewing the stroke-family tutorials.',
-        },
-        {
-          sectionTitle: 'Reading Cursive',
-          score: readingPct,
-          maxScore: 100,
-          notes: `${readingCorrect} of ${exam.readingTasks.length} words read accurately.`,
-        },
-        {
-          sectionTitle: 'Vocabulary',
-          score: vocabPct,
-          maxScore: 100,
-          notes:
-            vocabPct >= 75
-              ? 'Strong word recall paired with clear cursive writing.'
-              : 'Review definitions in your Word Notebook before retaking.',
-        },
-      ],
-      recommendedLessonIds: exam.recommendedLessonIds,
+  const advance = (skip = false) => {
+    if (!draft || !itemKey || advancedItem.current === itemKey) return;
+    if (stage === 'reading' ? !skip && !hasAnswer : !draft.evaluation || drawing) return;
+    advancedItem.current = itemKey;
+    const next: AssessmentDraft = {
+      ...draft, index: index + 1, strokes: [], evaluation: null, text: '', wordMatch: null,
     };
-
-    onSaveAttempt(
-      attempt,
-      exam.vocabTasks.map((v) => v.vocabId),
-    );
-    setCompletedAttempt(attempt);
-    setStage('report');
-  };
-
-  const advanceVocab = () => {
-    const wordMatch =
-      vocabTextInput.trim().toLowerCase() === currentVocabTask.word.toLowerCase();
-    const updatedMap = {
-      ...vocabResults,
-      [currentVocabTask.id]: {
-        wordMatch,
-        penmanshipScore:
-          currentVocabEval?.overallScore ?? vocabResults[currentVocabTask.id]?.penmanshipScore ?? 0,
-      },
-    };
-    setVocabResults(updatedMap);
-    setCurrentVocabEval(null);
-    setVocabTextInput('');
-
-    if (vocabIdx < exam.vocabTasks.length - 1) {
-      setVocabIdx((i) => i + 1);
-    } else {
-      finalizeExam(updatedMap);
+    if (stage === 'writing') {
+      next.writingScores = [...draft.writingScores, draft.evaluation!.overallScore];
+      if (atEnd) Object.assign(next, { section: 'reading', index: 0 });
+    } else if (stage === 'reading') {
+      next.readingAnswers = [...draft.readingAnswers, skip ? null : draft.text];
+      if (atEnd) Object.assign(next, { section: 'vocabulary', index: 0 });
+    } else if (stage === 'vocabulary') {
+      next.vocabularyScores = [
+        ...draft.vocabularyScores,
+        (draft.wordMatch ? 50 : 0) + draft.evaluation!.overallScore * 0.5,
+      ];
+      if (atEnd) {
+        const attempt = makeAttempt(exam, next);
+        onSaveAttempt(attempt, exam.vocabTasks.map((item) => item.vocabId));
+        setCompletedAttempt(attempt);
+        setOpen(false);
+        return;
+      }
     }
+    onChangeDraft(next);
   };
+
+  const actionHint = stage === 'reading'
+    ? hasAnswer ? 'Ready for the next word.' : 'Type an answer or choose Skip Word.'
+    : drawing ? 'Lift your finger or pencil to finish the stroke.'
+      : hasScore ? `Scored ${draft?.evaluation?.overallScore}%. You can continue or edit your writing.`
+        : stage === 'vocabulary' && !hasAnswer && !locked ? 'Type and write your answer. A blank typed answer counts as missed.'
+          : draft?.strokes.length ? 'Score your writing to unlock the next step.'
+            : 'Write on the lines, then score your writing to continue.';
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 py-2">
+    <div ref={pageRef} className="assessment-shell mx-auto max-w-3xl space-y-8 py-2">
       {/* OVERVIEW BOOKLET COVER */}
       {stage === 'overview' && (
         <>
@@ -199,7 +164,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
             <div className="text-sm text-[#647082]">
               {trackLabel(exam.track)} Level · About {exam.estimatedMinutes} minutes
             </div>
-            <h1 className="mt-1 font-academic text-3xl font-semibold text-[#1A2B49]">
+            <h1 ref={headingRef} tabIndex={-1} className="mt-1 font-academic text-3xl font-semibold text-[#1A2B49]">
               {exam.title}
             </h1>
             <p className="mt-2 text-[15px] text-[#3B4C69]">{exam.subtitle}</p>
@@ -223,14 +188,22 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
               <span className="text-sm text-[#647082]">
                 Passing standard: {exam.passPercent}%
               </span>
+              {draft && <p className="text-sm text-[#3B4C69]" role="status">
+                Saved at {sectionLabels[draft.section]}, item {draft.index + 1} of {taskCount}.
+              </p>}
+              <div className="flex flex-wrap gap-3">
+              {draft && <button type="button" className="secondary-action" onClick={() => {
+                if (window.confirm('Start over? This will replace your saved test.')) startExam();
+              }}>Start Over</button>}
               <button
                 type="button"
-                onClick={startExam}
+                onClick={draft ? () => setOpen(true) : startExam}
                 className="inline-flex items-center gap-2 rounded-lg bg-[#1A2B49] px-6 py-3 text-base font-semibold text-[#FFFDF8] transition-colors hover:bg-[#263C63]"
               >
                 <ClipboardCheck className="h-4 w-4" />
-                <span>Start Test</span>
+                <span>{draft ? 'Resume Test' : 'Start Test'}</span>
               </button>
+              </div>
             </div>
           </section>
 
@@ -255,7 +228,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                     </div>
                     <div
                       className={`font-academic text-xl font-bold ${
-                        att.passed ? 'text-[#2D5B4E]' : 'text-[#966E29]'
+                        att.passed ? 'text-[#2D5B4E]' : 'text-[#866020]'
                       }`}
                     >
                       {att.overallPercent}%
@@ -268,170 +241,80 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
         </>
       )}
 
-      {/* PART 1: FREEHAND WRITING */}
-      {stage === 'writing' && currentWritingTask && (
-        <section className="workbook-sheet rounded-xl p-6 sm:p-8">
-          <div className="mb-5 flex items-baseline justify-between gap-2 border-b border-[#EAE3D3] pb-4">
+      {open && draft && stage === draft.section && (
+        <section key={itemKey} className="workbook-sheet assessment-sheet rounded-xl p-5 sm:p-7">
+          <div className="mb-4 flex items-start justify-between gap-2 border-b border-[#EAE3D3] pb-3">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
-                Part 1 of 3 · Writing ({writingIdx + 1} of {exam.writingTasks.length})
+                Part {sectionNumbers[stage]} of 3 · {sectionLabels[stage]} ({index + 1} of {taskCount})
               </div>
-              <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
-                {currentWritingTask.label}
+              <h1 ref={headingRef} tabIndex={-1} className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
+                {stage === 'writing' ? writingTask.label : stage === 'reading'
+                  ? 'What does this word say?' : 'Name the word and write it in cursive'}
               </h1>
-              <p className="mt-0.5 text-sm text-[#3B4C69]">{currentWritingTask.guidance}</p>
+              {stage === 'writing' && <p className="mt-0.5 text-sm text-[#3B4C69]">{writingTask.guidance}</p>}
             </div>
-            <button
-              type="button"
-              onClick={() => setStage('overview')}
-              className="text-xs font-medium text-[#647082] hover:text-[#1A2B49]"
-            >
-              Exit
-            </button>
+            <button type="button" onClick={exit} className="px-2 text-sm font-medium text-[#647082]">Exit</button>
           </div>
 
-          <CursiveCanvas
-            targetText={currentWritingTask.target}
-            track={exam.track}
-            examMode
-            onEvaluated={handleWritingEvaluated}
-            onNext={currentWritingEval ? advanceWriting : undefined}
-            nextLabel={
-              writingIdx < exam.writingTasks.length - 1 ? 'Next Prompt' : 'Continue to Reading'
-            }
-            submitLabel="Score Writing"
-          />
-        </section>
-      )}
-
-      {/* PART 2: CURSIVE READING */}
-      {stage === 'reading' && (
-        <section className="workbook-sheet rounded-xl p-6 sm:p-8">
-          <div className="mb-6 flex items-baseline justify-between gap-2 border-b border-[#EAE3D3] pb-4">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
-                Part 2 of 3 · Reading Cursive
-              </div>
-              <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
-                What does each word say?
-              </h1>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStage('overview')}
-              className="text-xs font-medium text-[#647082] hover:text-[#1A2B49]"
-            >
-              Exit
-            </button>
-          </div>
-
-          <div className="space-y-6">
-            {exam.readingTasks.map((item, idx) => (
-              <div key={item.id} className="space-y-2 border-b border-[#EFEADE] pb-6 last:border-b-0">
-                <div className="text-sm font-medium text-[#5A6577]">
-                  {idx + 1}. {item.contextNote}
+          {stage === 'reading' ? (
+            <form onSubmit={(event) => { event.preventDefault(); advance(); }}>
+              <div ref={readingRef} className="space-y-2">
+                <p className="text-sm font-medium text-[#5A6577]">{readingTask.contextNote}</p>
+                <div className="rounded-lg border border-[#EAE3D3] bg-[#FFFDF8] px-3 py-1">
+                  <CursivePreview text={readingTask.cursiveText} height={78} ariaLabel="Cursive reading prompt" />
                 </div>
-                <div className="rounded-lg border border-[#EAE3D3] bg-[#FFFDF8] px-3 py-2">
-                  <CursivePreview text={item.cursiveText} height={92} variant="ink" />
+                <label htmlFor="reading-answer" className="block text-sm font-medium">Type the word you read</label>
+                <input id="reading-answer" type="text" autoCapitalize="none" autoCorrect="off"
+                  autoComplete="off" spellCheck={false} maxLength={150} enterKeyHint="next"
+                  value={draft.text} onChange={(event) => onChangeDraft({ ...draft, text: event.target.value })}
+                  className={answerInput} aria-describedby="test-action-hint" />
+              </div>
+            </form>
+          ) : (
+            <>
+              {stage === 'vocabulary' && (
+                <div className="mb-4 space-y-2 border-l-2 border-[#2D5B4E] pl-4">
+                  <p className="font-academic text-lg">{vocabTask.clue}</p>
+                  <label htmlFor="vocab-answer" className="block text-sm font-medium">
+                    {locked ? 'Your answer is locked' : 'First, type the word'}
+                  </label>
+                  <input id="vocab-answer" type="text" autoCapitalize="none" autoCorrect="off"
+                    autoComplete="off" spellCheck={false} maxLength={150} enterKeyHint="done"
+                    value={draft.text} readOnly={locked} className={answerInput}
+                    onChange={(event) => { if (!locked) onChangeDraft({ ...draft, text: event.target.value }); }} />
+                  {locked && <p role="status" className="text-sm">
+                    Word check: <strong>{vocabTask.word}</strong>. {draft.wordMatch ? 'Recalled accurately.' : 'This is the word that matches the clue.'}
+                  </p>}
                 </div>
-                <input
-                  type="text"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={readingAnswers[item.id] ?? ''}
-                  onChange={(e) =>
-                    setReadingAnswers((prev) => ({ ...prev, [item.id]: e.target.value }))
-                  }
-                  placeholder="Type the word you read..."
-                  className="w-full max-w-sm rounded-lg border border-[#D8CEB8] bg-white px-3.5 py-2 text-sm text-[#1A2B49] focus:border-[#1A2B49] focus:outline-none"
-                />
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 flex justify-end">
-            <button
-              type="button"
-              onClick={() => setStage('vocabulary')}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#1A2B49] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#263C63]"
-            >
-              <span>Continue to Vocabulary</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* PART 3: VOCABULARY IN CURSIVE */}
-      {stage === 'vocabulary' && currentVocabTask && (
-        <section className="workbook-sheet rounded-xl p-6 sm:p-8">
-          <div className="mb-5 flex items-baseline justify-between gap-2 border-b border-[#EAE3D3] pb-4">
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
-                Part 3 of 3 · Vocabulary ({vocabIdx + 1} of {exam.vocabTasks.length})
-              </div>
-              <h1 className="mt-1 font-academic text-2xl font-semibold text-[#1A2B49]">
-                Name the word and write it in cursive
-              </h1>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStage('overview')}
-              className="text-xs font-medium text-[#647082] hover:text-[#1A2B49]"
-            >
-              Exit
-            </button>
-          </div>
-
-          <div className="mb-6 space-y-3 border-l-2 border-[#2D5B4E] pl-4">
-            <p className="font-academic text-lg text-[#1A2B49]">{currentVocabTask.clue}</p>
-            <div>
-              <label className="block text-xs font-medium text-[#5A6577]">
-                First, type the word:
-              </label>
-              <input
-                type="text"
-                autoCapitalize="none"
-                autoCorrect="off"
-                autoComplete="off"
-                spellCheck={false}
-                value={vocabTextInput}
-                onChange={(e) => setVocabTextInput(e.target.value)}
-                placeholder="Type the word..."
-                className="mt-1 w-full max-w-xs rounded-lg border border-[#D8CEB8] bg-white px-3.5 py-2 text-sm text-[#1A2B49] focus:border-[#1A2B49] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <CursiveCanvas
-            targetText={currentVocabTask.word}
-            track={exam.track}
-            examMode
-            hideReferenceInExam
-            onEvaluated={handleVocabEvaluated}
-            onNext={currentVocabEval ? advanceVocab : undefined}
-            nextLabel={
-              vocabIdx < exam.vocabTasks.length - 1 ? 'Next Word' : 'Finish Test'
-            }
-            submitLabel="Score Writing"
-          />
-
-          {currentVocabEval && (
-            <div className="mt-4 rounded-lg border border-[#EAE3D3] bg-[#F7F4EC] px-4 py-3 text-sm text-[#1A2B49]">
-              Word check:{' '}
-              <strong className="font-academic">{currentVocabTask.word}</strong> —{' '}
-              {vocabTextInput.trim().toLowerCase() === currentVocabTask.word.toLowerCase() ? (
-                <span className="font-medium text-[#2D5B4E]">Recalled accurately.</span>
-              ) : (
-                <span className="font-medium text-[#966E29]">
-                  The matching word for this clue was “{currentVocabTask.word}”.
-                </span>
               )}
-            </div>
+              <CursiveCanvas targetText={stage === 'writing' ? writingTask.target : vocabTask.word}
+                track={exam.track} examMode hideReferenceInExam={stage === 'vocabulary'}
+                examInk={draft} onDrawingChange={setDrawing}
+                onInkEdit={(strokes) => onChangeDraft({ ...draft, strokes, evaluation: null })} />
+            </>
           )}
         </section>
+      )}
+
+      {open && draft && stage === draft.section && (
+        <div ref={panelRef} className="test-action-bar">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
+            <p id="test-action-hint" className="text-sm text-[#3B4C69]" aria-live="polite">{actionHint}</p>
+            <div className="ml-auto flex items-center gap-2">
+              {stage === 'reading' && <button type="button" className="secondary-action" onClick={(event) => { if (event.detail < 2) advance(true); }}>Skip Word</button>}
+              <button ref={actionRef} type="button" aria-describedby="test-action-hint"
+                disabled={stage === 'reading' ? !hasAnswer : !hasScore && !canScore}
+                onClick={(event) => {
+                  if (event.detail > 1) return;
+                  if (stage === 'reading' || hasScore) advance(); else score();
+                }}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#1A2B49] px-4 py-2 text-sm font-semibold text-white disabled:bg-[#EAE3D3] disabled:text-[#5A6577]">
+                {actionLabel} {stage !== 'reading' && !hasScore ? <Check size={16} /> : <ArrowRight size={16} />}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* REPORT CARD */}
@@ -442,14 +325,14 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
               <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
                 Test Result · {profile.name}
               </div>
-              <h1 className="mt-1 font-academic text-3xl font-semibold text-[#1A2B49]">
+              <h1 ref={headingRef} tabIndex={-1} className="mt-1 font-academic text-3xl font-semibold text-[#1A2B49]">
                 {completedAttempt.assessmentTitle}
               </h1>
             </div>
             <div className="text-right">
               <div
                 className={`font-academic text-4xl font-bold ${
-                  completedAttempt.passed ? 'text-[#2D5B4E]' : 'text-[#966E29]'
+                  completedAttempt.passed ? 'text-[#2D5B4E]' : 'text-[#866020]'
                 }`}
               >
                 {completedAttempt.overallPercent}%
@@ -505,7 +388,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setStage('overview')}
+              onClick={() => setCompletedAttempt(null)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1A2B49] px-5 py-2 text-sm font-semibold text-white hover:bg-[#263C63]"
             >
               <Check className="h-4 w-4" />

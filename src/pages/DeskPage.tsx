@@ -178,7 +178,7 @@ export const DeskPage: React.FC<DeskPageProps> = ({
           onClick={() => onNavigate('assessments')}
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[#EFEADE]"
         >
-          <ClipboardCheck className="h-5 w-5 shrink-0 text-[#966E29]" />
+          <ClipboardCheck className="h-5 w-5 shrink-0 text-[#866020]" />
           <div>
             <div className="text-sm font-semibold text-[#1A2B49]">Take a Test</div>
             <div className="text-xs text-[#647082]">{trackLabel(profile.track)} checkup</div>
