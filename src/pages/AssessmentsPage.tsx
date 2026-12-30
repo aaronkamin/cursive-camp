@@ -243,7 +243,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
           </div>
 
           {stage === 'reading' ? (
-            <form className="grid gap-4 sm:grid-cols-2 sm:gap-6"
+            <form className="grid gap-4 sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:gap-6"
               onSubmit={(event) => { event.preventDefault(); advance(); }}>
               <div className="space-y-2">
                 <div className="rounded-lg border border-[#EAE3D3] bg-[#FFFDF8] px-3 py-1">
@@ -257,7 +257,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                   autoComplete="off" spellCheck={false} maxLength={150} enterKeyHint="next"
                   value={draft.text} onChange={(event) => onChangeDraft({ ...draft, text: event.target.value })}
                   className={answerInput} aria-describedby="test-action-hint" />
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap gap-2 md:flex-nowrap md:whitespace-nowrap">
                   <button type="button" className="secondary-action"
                     onClick={(event) => { if (event.detail < 2) advance(true); }}>Skip Word</button>
                   {primaryAction}
