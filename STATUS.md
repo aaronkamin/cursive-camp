@@ -1,6 +1,8 @@
-# Phase 1 status
+# Phase 1 shipped
 
-Phase 1 is prepared on `phase-1-ipad-testing`, based on `b57b37d`. Production is gated on Aaron. The Cloudflare Pages check for `b57b37d` reported a successful deploy, and its build assets match the production alias. Review the PR preview before merging to `main`. The expired classic token was left alone.
+Aaron confirmed the Reading keyboard retest on a physical iPad in portrait and landscape, with no flicker, and approved the merge and production deployment. [PR #1](https://github.com/aaronkamin/cursive-camp/pull/1) merged reviewed head `59e9a3c` to `main` as `f2acd0d`.
+
+The [main CI run](https://github.com/aaronkamin/cursive-camp/actions/runs/52667222334) and [Cloudflare Pages production deployment](https://dash.cloudflare.com/?to=/559d51cc83091d279d47baf10d693fa0/pages/view/cursive-camp/d45ce056-056e-40c2-bb82-c1a7f37a27c6) passed. [Live Cursive Camp](https://cursive-camp.pages.dev/) serves `index-D149vPmG.js` and `index-NRNKwJnG.css`.
 
 ## Physical iPad findings on `17fa5fd`
 
@@ -12,7 +14,7 @@ Phase 1 is prepared on `phase-1-ipad-testing`, based on `b57b37d`. Production is
 | Reading with the answer field focused | Failed. Tapping the field caused continuous flicker and overlapping layout. |
 | Desk Listen | Failed. Pronunciation did not play. |
 
-The PR remains a draft. Aaron must physically retest Reading on the updated preview and explicitly approve before any merge or production deployment.
+These findings led to the fixes in `59e9a3c`. Aaron then passed the Reading retest in both orientations and approved production.
 
 ## Baseline audit and fixes
 
@@ -36,13 +38,13 @@ The test was reproduced in desktop WebKit with iPad touch settings at 810 × 108
 
 - The v1/v2 profile and progress fixtures passed before the storage code changed. Regression coverage also checks latest-score retries, score invalidation, vocabulary locking, reading skips and normalization, profile and level isolation, exit and resume, duplicate Finish, recommendations, pointer ownership and cancellation, and the update/offline path.
 - A 400-event synthetic stroke in desktop WebKit triggered 382 redraws at each baseline size. Canvas-call time measured p95 at the timer’s 0 ms resolution and at most 1 ms. This was JavaScript timing, with no measurement of device frame pacing. The drawing renderer was kept.
-- The browser suite emulates iPad dimensions, touch and keyboard viewport geometry. Aaron’s physical-iPad keyboard result on `17fa5fd` supersedes the earlier browser result.
+- The browser suite emulates iPad dimensions, touch and keyboard viewport geometry. The physical-iPad retest on `59e9a3c` passed Reading in both orientations.
 - Handwriting scores are calibrated on synthetic geometry. A child’s samples should be checked on-device before further tuning. Phase 2 can rotate equivalent prompts from an item bank, once Aaron chooses the retake experience.
 - The PR’s CI run includes an `ipad-screenshots` artifact with overview, writing, reading, vocabulary, report, and resume in both orientations. Screenshots use the sample River profile.
 
-## Aaron’s physical iPad retest
+## Physical iPad regression checklist
 
-Open the updated PR preview. In both portrait and landscape, enter Reading, tap the answer field, and watch the layout while the docked keyboard opens. Check that the cursive prompt and input stay visible, with no flicker or overlap. Type an answer, advance, tap the next field, then dismiss the keyboard and try **Skip Word**. Please report the preview commit and whether Reading passed in both orientations.
+In both portrait and landscape, enter Reading and tap the answer field with the docked keyboard. Check that the cursive prompt and input stay visible without flicker or overlap. Type an answer, advance, tap the next field, then dismiss the keyboard and try **Skip Word**.
 
 - In Vocabulary, type an answer. Check that **Done** dismisses the keyboard, then tap the answer again and start drawing to check that the keyboard closes and Score Writing is reachable. Check whether the first stroke survives the keyboard movement and whether the next stroke works normally.
 - Play **Listen** in Words and from a vocabulary item in Practice. Check for audible speech online and offline with device sound enabled. Desk now has no Listen control.
@@ -50,7 +52,7 @@ Open the updated PR preview. In both portrait and landscape, enter Reading, tap 
 
 ## Full iPad checklist
 
-- Follow the [installation steps](README.md#install-and-test-on-ipad) using the PR preview. Use the existing production icon after approval to verify the update with the existing profile and progress.
+- Follow the [installation steps](README.md#install-and-test-on-ipad). Use the existing production icon to verify that the update retains profiles and progress.
 - In portrait and landscape, score a word, then add ink, undo, or clear. Check that the score and Next disappear immediately and that the visible action explains how to proceed. Score again and check that Next is visible.
 - Open the docked keyboard in Reading in both orientations. Keep the cursive word and input in view while typing. Try a mixed-case answer with punctuation, then use **Skip Word** on another prompt.
 - Score a deliberately wrong typed vocabulary answer. Edit the ink and check that the typed answer stays locked. Double-tap **Finish Test** and check for one saved result.
