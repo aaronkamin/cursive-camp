@@ -23,9 +23,11 @@ export default defineConfig({
           hash.update(file);
           hash.update(await readFile(resolve(dir, file)));
         }
+        // Static hosts such as Pages redirect /index.html to the canonical URL.
+        const shell = files.map((file) => file === 'index.html' ? './' : file);
         await writeFile(resolve(dir, 'sw.js'), worker
           .replace('__BUILD_VERSION__', hash.digest('hex').slice(0, 16))
-          .replace("'__APP_SHELL__'", JSON.stringify(files)));
+          .replace("'__APP_SHELL__'", JSON.stringify(shell)));
       },
     },
   ],

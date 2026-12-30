@@ -3,7 +3,7 @@ const CACHE_PREFIX = 'cursive-camp-';
 const CACHE_NAME = CACHE_PREFIX + '__BUILD_VERSION__';
 const SHELL_PATHS = '__APP_SHELL__';
 const SHELL_URLS = SHELL_PATHS.map((path) => new URL(path, self.registration.scope).href);
-const SHELL_INDEX = new URL('index.html', self.registration.scope).href;
+const SHELL_INDEX = self.registration.scope;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {

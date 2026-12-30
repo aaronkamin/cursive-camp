@@ -9,10 +9,13 @@ const types: Record<string, string> = {
 };
 
 test('a new shell activates without reloading the test and cold-launches offline', async ({ page, context, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Chromium controls network access for the worker in this test.');
   let release = 1;
   const server = createServer(async (req, res) => {
     const pathname = new URL(req.url!, 'http://localhost').pathname;
+    if (pathname === '/index.html') {
+      res.writeHead(308, { Location: '/' }).end();
+      return;
+    }
     const file = pathname === '/' ? '/index.html' : pathname;
     try {
       const content = await readFile(join('dist', file));
@@ -55,7 +58,11 @@ test('a new shell activates without reloading the test and cold-launches offline
     expect(keys.filter((key) => key.startsWith('cursive-camp-'))).toHaveLength(1);
     await page.close();
 
-    await context.setOffline(true);
+    if (browserName === 'chromium') await context.setOffline(true);
+    else await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
     const reopened = await context.newPage();
     await reopened.goto(origin);
     await expect(reopened).toHaveTitle(/^Release 2/);
@@ -64,7 +71,9 @@ test('a new shell activates without reloading the test and cold-launches offline
     await expect(reopened.getByRole('heading', { name: 'Write: at' })).toBeVisible();
   } finally {
     await context.setOffline(false);
-    server.close();
-    server.closeAllConnections();
+    if (server.listening) {
+      server.close();
+      server.closeAllConnections();
+    }
   }
 });
