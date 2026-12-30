@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, ClipboardCheck, RotateCcw } from 'lucide-react';
 import type { AssessmentDraft, StudentProfile, TestAttempt } from '../types';
 import { getAssessmentByTrack } from '../data/assessments';
@@ -32,9 +32,13 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
   const advancedItem = useRef<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const actionRef = useRef<HTMLButtonElement>(null);
-  const readingRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
+  const vocabularyRef = useRef<HTMLInputElement>(null);
+  const handleDrawingChange = useCallback((active: boolean) => {
+    // The canvas prevents default pointer focus, so dismiss the keyboard
+    // explicitly once a valid stroke starts.
+    if (active) vocabularyRef.current?.blur();
+    setDrawing(active);
+  }, []);
   const stage = completedAttempt ? 'report' : open && draft ? draft.section : 'overview';
   const index = draft?.index ?? 0;
   const taskCount = draft && {
@@ -48,37 +52,6 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
     headingRef.current?.focus({ preventScroll: true });
     if (stage !== 'overview') window.scrollTo(0, 0);
   }, [stage, index]);
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    const panel = panelRef.current;
-    const page = pageRef.current;
-    if (!viewport || !panel || !page) return;
-    let frame = 0;
-    const layout = () => {
-      page.style.setProperty('--keyboard-inset',
-        `${Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)}px`);
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const prompt = readingRef.current;
-        if (!prompt?.contains(document.activeElement)) return;
-        const bounds = prompt.getBoundingClientRect();
-        const availableBottom = viewport.offsetTop + viewport.height - panel.offsetHeight;
-        if (bounds.top < viewport.offsetTop + 8 || bounds.bottom > availableBottom - 8) {
-          window.scrollBy(0, bounds.top - viewport.offsetTop - 8);
-        }
-      });
-    };
-    viewport.addEventListener('resize', layout);
-    viewport.addEventListener('scroll', layout);
-    layout();
-    return () => {
-      cancelAnimationFrame(frame);
-      viewport.removeEventListener('resize', layout);
-      viewport.removeEventListener('scroll', layout);
-      page.style.removeProperty('--keyboard-inset');
-    };
-  }, [stage]);
 
   const startExam = () => {
     onChangeDraft(startDraft(exam));
@@ -155,8 +128,20 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
           : draft?.strokes.length ? 'Score your writing to unlock the next step.'
             : 'Write on the lines, then score your writing to continue.';
 
+  const primaryAction = (
+    <button ref={actionRef} type="button" aria-describedby="test-action-hint"
+      disabled={stage === 'reading' ? !hasAnswer : !hasScore && !canScore}
+      onClick={(event) => {
+        if (event.detail > 1) return;
+        if (stage === 'reading' || hasScore) advance(); else score();
+      }}
+      className="inline-flex items-center gap-2 rounded-lg bg-[#1A2B49] px-4 py-2 text-sm font-semibold text-white disabled:bg-[#EAE3D3] disabled:text-[#5A6577]">
+      {actionLabel} {stage !== 'reading' && !hasScore ? <Check size={16} /> : <ArrowRight size={16} />}
+    </button>
+  );
+
   return (
-    <div ref={pageRef} className="assessment-shell mx-auto max-w-3xl space-y-8 py-2">
+    <div className="assessment-shell mx-auto max-w-3xl space-y-8 py-2">
       {/* OVERVIEW BOOKLET COVER */}
       {stage === 'overview' && (
         <>
@@ -242,7 +227,7 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
       )}
 
       {open && draft && stage === draft.section && (
-        <section key={itemKey} className="workbook-sheet assessment-sheet rounded-xl p-5 sm:p-7">
+        <section key={itemKey} className={`workbook-sheet rounded-xl p-5 ${stage === 'reading' ? 'sm:px-7 sm:py-4' : 'assessment-sheet sm:p-7'}`}>
           <div className="mb-4 flex items-start justify-between gap-2 border-b border-[#EAE3D3] pb-3">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wider text-[#647082]">
@@ -258,17 +243,26 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
           </div>
 
           {stage === 'reading' ? (
-            <form onSubmit={(event) => { event.preventDefault(); advance(); }}>
-              <div ref={readingRef} className="space-y-2">
-                <p className="text-sm font-medium text-[#5A6577]">{readingTask.contextNote}</p>
+            <form className="grid gap-4 sm:grid-cols-2 sm:gap-6"
+              onSubmit={(event) => { event.preventDefault(); advance(); }}>
+              <div className="space-y-2">
                 <div className="rounded-lg border border-[#EAE3D3] bg-[#FFFDF8] px-3 py-1">
                   <CursivePreview text={readingTask.cursiveText} height={78} ariaLabel="Cursive reading prompt" />
                 </div>
+                <p className="text-sm font-medium text-[#5A6577]">{readingTask.contextNote}</p>
+              </div>
+              <div>
                 <label htmlFor="reading-answer" className="block text-sm font-medium">Type the word you read</label>
                 <input id="reading-answer" type="text" autoCapitalize="none" autoCorrect="off"
                   autoComplete="off" spellCheck={false} maxLength={150} enterKeyHint="next"
                   value={draft.text} onChange={(event) => onChangeDraft({ ...draft, text: event.target.value })}
                   className={answerInput} aria-describedby="test-action-hint" />
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" className="secondary-action"
+                    onClick={(event) => { if (event.detail < 2) advance(true); }}>Skip Word</button>
+                  {primaryAction}
+                </div>
+                <p id="test-action-hint" className="mt-2 text-sm text-[#3B4C69]" aria-live="polite">{actionHint}</p>
               </div>
             </form>
           ) : (
@@ -277,11 +271,14 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
                 <div className="mb-4 space-y-2 border-l-2 border-[#2D5B4E] pl-4">
                   <p className="font-academic text-lg">{vocabTask.clue}</p>
                   <label htmlFor="vocab-answer" className="block text-sm font-medium">
-                    {locked ? 'Your answer is locked' : 'First, type the word'}
+                    {locked ? 'Your answer is locked' : 'Type the word, then press Done or Return before writing.'}
                   </label>
-                  <input id="vocab-answer" type="text" autoCapitalize="none" autoCorrect="off"
+                  <input ref={vocabularyRef} id="vocab-answer" type="text" autoCapitalize="none" autoCorrect="off"
                     autoComplete="off" spellCheck={false} maxLength={150} enterKeyHint="done"
                     value={draft.text} readOnly={locked} className={answerInput}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+                    }}
                     onChange={(event) => { if (!locked) onChangeDraft({ ...draft, text: event.target.value }); }} />
                   {locked && <p role="status" className="text-sm">
                     Word check: <strong>{vocabTask.word}</strong>. {draft.wordMatch ? 'Recalled accurately.' : 'This is the word that matches the clue.'}
@@ -290,29 +287,18 @@ export const AssessmentsPage: React.FC<AssessmentsPageProps> = ({
               )}
               <CursiveCanvas targetText={stage === 'writing' ? writingTask.target : vocabTask.word}
                 track={exam.track} examMode hideReferenceInExam={stage === 'vocabulary'}
-                examInk={draft} onDrawingChange={setDrawing}
+                examInk={draft} onDrawingChange={handleDrawingChange}
                 onInkEdit={(strokes) => onChangeDraft({ ...draft, strokes, evaluation: null })} />
             </>
           )}
         </section>
       )}
 
-      {open && draft && stage === draft.section && (
-        <div ref={panelRef} className="test-action-bar">
+      {open && draft && stage === draft.section && stage !== 'reading' && (
+        <div className="test-action-bar">
           <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
             <p id="test-action-hint" className="text-sm text-[#3B4C69]" aria-live="polite">{actionHint}</p>
-            <div className="ml-auto flex items-center gap-2">
-              {stage === 'reading' && <button type="button" className="secondary-action" onClick={(event) => { if (event.detail < 2) advance(true); }}>Skip Word</button>}
-              <button ref={actionRef} type="button" aria-describedby="test-action-hint"
-                disabled={stage === 'reading' ? !hasAnswer : !hasScore && !canScore}
-                onClick={(event) => {
-                  if (event.detail > 1) return;
-                  if (stage === 'reading' || hasScore) advance(); else score();
-                }}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#1A2B49] px-4 py-2 text-sm font-semibold text-white disabled:bg-[#EAE3D3] disabled:text-[#5A6577]">
-                {actionLabel} {stage !== 'reading' && !hasScore ? <Check size={16} /> : <ArrowRight size={16} />}
-              </button>
-            </div>
+            <div className="ml-auto">{primaryAction}</div>
           </div>
         </div>
       )}

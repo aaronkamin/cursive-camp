@@ -108,36 +108,77 @@ test('scoring, resume, reading and vocabulary produce one report', async ({ page
   await expect(button('Next Word')).toBeDisabled();
   await expect(page.getByRole('img', { name: 'Cursive reading prompt' })).toBeVisible();
   await screenshot('03-reading');
-  await reading.focus();
-  // Headless WebKit has no system keyboard. Shrink its visual viewport to
-  // exercise the same geometry used when iPadOS opens the docked keyboard.
-  await page.evaluate(() => {
+  await reading.tap();
+  await reading.press('Enter');
+  await expect(page.getByText('Part 2 of 3 · Reading Cursive (1 of 3)')).toBeVisible();
+  await expect(reading).toBeFocused();
+  // Headless WebKit has no native keyboard. Replay resize and scroll events
+  // while Safari pans the visual viewport, including a transient small height.
+  const movement = await reading.evaluate(async (input) => {
     const viewport = window.visualViewport!;
-    Object.defineProperty(viewport, 'height', { configurable: true, get: () => window.innerHeight - 390 });
-    viewport.dispatchEvent(new Event('resize'));
-  });
-  await expect.poll(async () => reading.evaluate((input) => {
     const prompt = document.querySelector('[aria-label="Cursive reading prompt"]')!;
-    const bar = document.querySelector('.test-action-bar')!;
-    const viewport = window.visualViewport!;
-    return prompt.getBoundingClientRect().top >= viewport.offsetTop &&
-      input.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top &&
-      bar.getBoundingClientRect().bottom <= viewport.height + viewport.offsetTop + 1;
-  })).toBe(true);
-  await page.evaluate(() => {
-    const viewport = window.visualViewport!;
-    Reflect.deleteProperty(viewport, 'height');
-    viewport.dispatchEvent(new Event('resize'));
+    const form = input.closest('form')!;
+    const bounds = () => [prompt, input, ...form.querySelectorAll('button')].map((el) => {
+      const { top, bottom, left, right } = el.getBoundingClientRect();
+      return { top, bottom, left, right };
+    });
+    const before = bounds();
+    const originalScroll = window.scrollBy;
+    let scrollCalls = 0;
+    window.scrollBy = () => { scrollCalls++; };
+    const visibleHeight = window.innerWidth > window.innerHeight ? 380 : 560;
+    const samples = [];
+    try {
+      for (const [height, offsetTop] of [[250, 90], [visibleHeight, 140], [visibleHeight, 0]]) {
+        Object.defineProperties(viewport, {
+          height: { configurable: true, value: height },
+          offsetTop: { configurable: true, value: offsetTop },
+        });
+        viewport.dispatchEvent(new Event('resize'));
+        viewport.dispatchEvent(new Event('scroll'));
+        await new Promise(requestAnimationFrame);
+        samples.push(bounds());
+      }
+    } finally {
+      window.scrollBy = originalScroll;
+      Reflect.deleteProperty(viewport, 'height');
+      Reflect.deleteProperty(viewport, 'offsetTop');
+      viewport.dispatchEvent(new Event('resize'));
+    }
+    return { before, samples, scrollCalls, visibleHeight };
   });
+  expect(movement.scrollCalls).toBe(0);
+  for (const sample of movement.samples) expect(sample).toEqual(movement.before);
+  const [prompt, input, skip, next] = movement.before;
+  expect(prompt.right).toBeLessThan(input.left);
+  expect(input.bottom).toBeLessThan(Math.min(skip.top, next.top));
+  expect(Math.min(prompt.top, input.top)).toBeGreaterThan(140);
+  expect(Math.max(prompt.bottom, skip.bottom, next.bottom)).toBeLessThan(movement.visibleHeight);
+  await expect(reading).toBeFocused();
   await reading.fill('  HAt!  ');
-  await button('Next Word').click();
-  await button('Skip Word').click();
+  await reading.press('Enter');
+  await button('Skip Word').tap();
   await expect(page.getByText('Part 2 of 3 · Reading Cursive (3 of 3)')).toBeVisible();
   await reading.fill('M O O N.');
-  await button('Continue to Vocabulary').click();
+  await onScreen('Continue to Vocabulary');
+  const lastButton = (await button('Continue to Vocabulary').boundingBox())!;
+  expect(lastButton.y + lastButton.height).toBeLessThan(movement.visibleHeight);
+  await button('Continue to Vocabulary').tap();
 
   const vocabulary = page.locator('#vocab-answer');
   await vocabulary.fill('pencil');
+  await vocabulary.press('Enter');
+  await expect(vocabulary).not.toBeFocused();
+  await expect(vocabulary).toHaveValue('pencil');
+  await expect(vocabulary).toBeEditable();
+  await expect(button('Score Writing')).toBeDisabled();
+  await vocabulary.tap();
+  await expect(vocabulary).toBeFocused();
+  await page.getByRole('img', { name: 'Ruled cursive writing area' }).tap();
+  await expect(vocabulary).not.toBeFocused();
+  await expect(button('Score Writing')).toBeEnabled();
+  await onScreen('Score Writing');
+  await button('Undo').tap();
   await write(page, 'pen');
   await button('Score Writing').click();
   await expect(vocabulary).not.toBeEditable();
@@ -278,4 +319,28 @@ test('canvas ignores a second pointer and safely cancels an interrupted stroke',
   expect(await canvas.evaluate((element) =>
     element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
   )).toBe(false);
+});
+
+test('one touch on Undo removes exactly the last stroke and clears its score', async ({ page }) => {
+  await page.goto('/');
+  await openTests(page);
+  await page.getByRole('button', { name: 'Start Test' }).tap();
+  const canvas = page.getByRole('img', { name: 'Ruled cursive writing area' });
+  await canvas.tap({ position: { x: 120, y: 100 } });
+  await canvas.tap({ position: { x: 180, y: 110 } });
+  const strokes = (await stored(page)).assessmentDrafts!.beginner!.strokes;
+  expect(strokes).toHaveLength(2);
+  const score = page.getByRole('button', { name: 'Score Writing' });
+  await score.tap();
+  await expect(page.getByRole('button', { name: 'Next Prompt' })).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await undo.tap();
+  const draft = (await stored(page)).assessmentDrafts!.beginner!;
+  expect(draft.strokes).toEqual(strokes.slice(0, 1));
+  expect(draft.evaluation).toBeNull();
+  await expect(score).toBeEnabled();
+  await undo.tap();
+  expect((await stored(page)).assessmentDrafts!.beginner!.strokes).toEqual([]);
+  await expect(score).toBeDisabled();
+  await expect(undo).toBeDisabled();
 });

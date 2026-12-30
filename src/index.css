@@ -93,14 +93,14 @@
 }
 
 .assessment-sheet {
-  margin-bottom: calc(106px + var(--keyboard-inset, 0px) + env(safe-area-inset-bottom));
+  margin-bottom: calc(106px + env(safe-area-inset-bottom));
 }
 
 .test-action-bar {
   position: fixed;
   z-index: 20;
   right: 0;
-  bottom: var(--keyboard-inset, 0px);
+  bottom: 0;
   left: 0;
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--color-paper-sheet);
@@ -124,7 +124,12 @@
   }
 }
 
-/* Give the reading prompt the full visual viewport while the keyboard is up. */
-body:has(#reading-answer:focus) > #root > div > header {
-  position: relative;
+/* Leave keyboard panning to Safari. Keep the header in normal flow throughout
+   Reading, so it never covers the prompt or changes position on focus. */
+body:has(#reading-answer) > #root > div > header {
+  position: static;
+}
+
+main:has(#reading-answer) {
+  padding-top: .5rem;
 }
