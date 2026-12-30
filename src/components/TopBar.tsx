@@ -68,6 +68,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => handleNav(tab.id)}
                   className={`relative rounded-md px-3.5 py-2 text-[15px] font-medium transition-colors ${
                     active
@@ -103,7 +104,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               className="rounded-md border border-[#DDD5C3] bg-[#FFFDF8] p-2 text-[#1A2B49] md:hidden"
-              aria-label="Open Navigation"
+              aria-label={mobileMenuOpen ? 'Close Navigation' : 'Open Navigation'}
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -125,6 +127,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <button
                     key={t.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onChangeTrack(t.id)}
                     className={`rounded-full px-3 py-0.5 text-xs font-semibold transition-colors sm:text-sm ${
                       active
@@ -155,6 +158,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => handleNav(tab.id)}
                   className={`rounded-lg px-3 py-2 text-center text-sm font-medium ${
                     active

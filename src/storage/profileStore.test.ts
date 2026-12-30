@@ -96,7 +96,7 @@ describe('Multi-Profile Store & Curriculum Integrity', () => {
         expect(getVocabById(v.vocabId)).toBeDefined();
         expect(buildCursiveWord(v.word).strokes.length).toBeGreaterThan(0);
       }
-      for (const lid of exam.recommendedLessonIds) {
+      for (const lid of Object.values(exam.reviewLessons)) {
         expect(getLessonById(lid)).toBeDefined();
       }
     }

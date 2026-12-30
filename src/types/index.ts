@@ -155,10 +155,29 @@ export interface StudentProfile {
   readHistoryIds: string[];
   decodedSpecimenIds: string[];
   testAttempts: TestAttempt[];
+  assessmentDrafts?: Partial<Record<TrackLevel, AssessmentDraft>>;
 }
 
 export interface AppStorageState {
   version: number;
   activeProfileId: string;
   profiles: StudentProfile[];
+}
+
+export interface InkPoint extends Point {
+  pressure: number;
+}
+
+export interface AssessmentDraft {
+  id: string;
+  assessmentId: string;
+  section: 'writing' | 'reading' | 'vocabulary';
+  index: number;
+  writingScores: number[];
+  readingAnswers: (string | null)[];
+  vocabularyScores: number[];
+  text: string;
+  wordMatch: boolean | null;
+  strokes: InkPoint[][];
+  evaluation: StrokeEvaluation | null;
 }

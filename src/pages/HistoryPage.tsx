@@ -84,7 +84,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             return (
               <article key={ch.id} className="workbook-sheet rounded-xl p-6 sm:p-8">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-widest text-[#966E29]">
+                  <span className="text-xs font-semibold uppercase tracking-widest text-[#866020]">
                     {ch.number} · {ch.readMinutes} min read
                   </span>
                   <button
@@ -145,7 +145,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           </div>
 
           <section className="workbook-sheet rounded-xl p-6 sm:p-8">
-            <div className="text-xs font-semibold uppercase tracking-widest text-[#966E29]">
+            <div className="text-xs font-semibold uppercase tracking-widest text-[#866020]">
               {selectedEra.period} · {selectedEra.region}
             </div>
             <h2 className="mt-1 font-academic text-3xl font-semibold text-[#1A2B49]">
@@ -194,7 +194,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                 <div key={spec.id} className="workbook-sheet rounded-xl p-6">
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#966E29]">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#866020]">
                         {spec.year}
                       </span>
                       <h3 className="font-academic text-xl font-semibold text-[#1A2B49]">
@@ -242,7 +242,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     </p>
                   )}
                   {fb === 'incorrect' && (
-                    <p className="mt-3 text-sm text-[#966E29]">
+                    <p className="mt-3 text-sm text-[#866020]">
                       Not quite yet—look closely at the tall loops and baseline curves, then try
                       again.
                     </p>

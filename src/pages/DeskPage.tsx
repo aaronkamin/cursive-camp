@@ -12,7 +12,6 @@ import { getLessonsByTrack } from '../data/curriculum';
 import { getVocabByTrack } from '../data/vocabulary';
 import { trackLabel } from '../storage/profileStore';
 import { CursivePreview } from '../components/CursivePreview';
-import { AudioPronounce } from '../components/AudioPronounce';
 
 interface DeskPageProps {
   profile: StudentProfile;
@@ -132,19 +131,16 @@ export const DeskPage: React.FC<DeskPageProps> = ({
       {/* Quiet Editorial Vocabulary Strip */}
       {featuredWord && (
         <section className="border-t border-[#E2DAC8] pt-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#2D5B4E]">
-                Word to Know
-              </span>
-              <h3 className="font-academic text-2xl font-semibold text-[#1A2B49]">
-                {featuredWord.word}
-              </h3>
-              <span className="text-sm italic text-[#647082]">
-                {featuredWord.partOfSpeech} · {featuredWord.syllables}
-              </span>
-            </div>
-            <AudioPronounce text={featuredWord.word} label="Listen" />
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#2D5B4E]">
+              Word to Know
+            </span>
+            <h3 className="font-academic text-2xl font-semibold text-[#1A2B49]">
+              {featuredWord.word}
+            </h3>
+            <span className="text-sm italic text-[#647082]">
+              {featuredWord.partOfSpeech} · {featuredWord.syllables}
+            </span>
           </div>
 
           <p className="mt-2 text-[15px] text-[#3B4C69]">{featuredWord.definition}</p>
@@ -178,7 +174,7 @@ export const DeskPage: React.FC<DeskPageProps> = ({
           onClick={() => onNavigate('assessments')}
           className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[#EFEADE]"
         >
-          <ClipboardCheck className="h-5 w-5 shrink-0 text-[#966E29]" />
+          <ClipboardCheck className="h-5 w-5 shrink-0 text-[#866020]" />
           <div>
             <div className="text-sm font-semibold text-[#1A2B49]">Take a Test</div>
             <div className="text-xs text-[#647082]">{trackLabel(profile.track)} checkup</div>

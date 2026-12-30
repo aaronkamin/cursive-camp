@@ -1,66 +1,37 @@
-const CACHE_NAME = 'cursive-camp-v1';
-const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icon.svg',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/apple-touch-icon.png',
-];
+// The production build replaces both placeholders with the exact app shell.
+const CACHE_PREFIX = 'cursive-camp-';
+const CACHE_NAME = CACHE_PREFIX + '__BUILD_VERSION__';
+const SHELL_PATHS = '__APP_SHELL__';
+const SHELL_URLS = SHELL_PATHS.map((path) => new URL(path, self.registration.scope).href);
+const SHELL_INDEX = self.registration.scope;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()),
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(SHELL_URLS.map((url) => new Request(url, { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))),
-      )
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+      .map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
-  // Network-first for HTML navigations so updates arrive automatically when online,
-  // falling back cleanly to cached app shell when offline.
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('/index.html')),
-    );
-    return;
+    event.respondWith(caches.open(CACHE_NAME).then(async (cache) =>
+      (await cache.match(SHELL_INDEX)) ?? fetch(request),
+    ));
+  } else if (SHELL_URLS.includes(request.url)) {
+    event.respondWith(caches.open(CACHE_NAME).then(async (cache) =>
+      (await cache.match(request)) ?? fetch(request),
+    ));
   }
-
-  // Stale-while-revalidate for JS/CSS/images so offline loading is instant
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    }),
-  );
 });
